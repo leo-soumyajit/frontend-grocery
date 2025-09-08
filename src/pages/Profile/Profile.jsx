@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { NavLink } from "react-router-dom";
 
+
 const Profile = () => {
   const [activeTab, setActiveTab] = useState("profile");
   const [user, setUser] = useState(null);
@@ -33,7 +34,25 @@ const Profile = () => {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [profileForm, setProfileForm] = useState({ name: "", mob_no: "" });
 
+  // Cancel Order Modal State
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+  const [cancelOrderId, setCancelOrderId] = useState(null);
+  const [cancelReason, setCancelReason] = useState("");
+  // NEW: Button-level cancel loading state
+  const [cancelButtonLoadingId, setCancelButtonLoadingId] = useState(null);
+
   const accessToken = localStorage.getItem("accessToken");
+
+  // Check if order can be cancelled (within 20 minutes)
+  const canCancelOrder = (placedAt, status) => {
+    if (status === "CANCELLED" || status === "DELIVERED" || status === "REJECTED") {
+      return false;
+    }
+    const placedTime = new Date(placedAt);
+    const currentTime = new Date();
+    const timeDifference = (currentTime - placedTime) / (1000 * 60); // in minutes
+    return timeDifference <= 20;
+  };
 
   // Fetch User Profile
   const fetchProfile = async () => {
@@ -100,6 +119,42 @@ const Profile = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Cancel Order
+  const handleCancelOrder = async () => {
+    setCancelButtonLoadingId(cancelOrderId); // Begin spinner for this button
+    try {
+      // setLoading(true); // DO NOT set full-page loading!
+      const res = await fetch(`http://localhost:8000/api/v1/orders/cancel/${cancelOrderId}?reason=${encodeURIComponent(cancelReason)}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+      });
+      const result = await res.json();
+      if (!res.ok || result.apiError)
+        throw new Error(result.apiError || "Failed to cancel order");
+      setPopupMessage("Order cancelled successfully!");
+      setTimeout(() => setPopupMessage(""), 2000);
+      setIsCancelModalOpen(false);
+      setCancelReason("");
+      setCancelOrderId(null);
+      fetchOrders();
+    } catch (err) {
+      setPopupMessage("Error: " + err.message);
+      setTimeout(() => setPopupMessage(""), 2000);
+    } finally {
+      setCancelButtonLoadingId(null); // Stop spinner
+      // setLoading(false); // Not needed
+    }
+  };
+
+  // Open cancel modal
+  const openCancelModal = (orderId) => {
+    setCancelOrderId(orderId);
+    setIsCancelModalOpen(true);
   };
 
   // On mount, fetch profile
@@ -375,8 +430,41 @@ const Profile = () => {
                       Placed At: {new Date(order.placedAt).toLocaleString()}
                     </p>
                   </div>
-                  <div className="text-green-700 font-bold text-lg">
-                    ₹{order.totalAmount.toLocaleString()}
+                  <div className="text-right">
+                    <div className="text-green-700 font-bold text-lg mb-2">
+                      ₹{order.totalAmount.toLocaleString()}
+                    </div>
+                    {canCancelOrder(order.placedAt, order.status) && (
+                      <button
+                        onClick={() => openCancelModal(order.id)}
+                        className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md text-sm font-semibold shadow-sm transition flex items-center justify-center"
+                        disabled={cancelButtonLoadingId === order.id}
+                      >
+                        {cancelButtonLoadingId === order.id ? (
+                          <svg
+                            className="animate-spin h-5 w-5 mr-2 text-white"
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                          >
+                            <circle
+                              className="opacity-25"
+                              cx="12"
+                              cy="12"
+                              r="10"
+                              stroke="currentColor"
+                              strokeWidth="4"
+                            ></circle>
+                            <path
+                              className="opacity-75"
+                              fill="currentColor"
+                              d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                            ></path>
+                          </svg>
+                        ) : null}
+                        Cancel Order
+                      </button>
+                    )}
                   </div>
                 </header>
                 <div>
@@ -479,6 +567,73 @@ const Profile = () => {
             ))
           )}
         </section>
+      )}
+
+      {/* Cancel Order Modal */}
+      {isCancelModalOpen && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4">
+          <div className="bg-white rounded-xl p-8 max-w-md w-full shadow-xl">
+            <div className="flex justify-center items-center mb-6">
+              <span className="text-3xl font-bold text-red-600">Cancel Order</span>
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); handleCancelOrder(); }} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Reason for cancellation:
+                </label>
+                <textarea
+                  placeholder="Please provide a reason for cancelling this order..."
+                  required
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  rows={4}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-400 resize-none"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full mt-4 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-md py-3 transition text-lg flex items-center justify-center"
+                disabled={cancelButtonLoadingId === cancelOrderId}
+              >
+                {cancelButtonLoadingId === cancelOrderId ? (
+                  <svg
+                    className="animate-spin h-5 w-5 mr-2 text-white"
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                  >
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    ></circle>
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                    ></path>
+                  </svg>
+                ) : null}
+                Cancel Order
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsCancelModalOpen(false);
+                  setCancelReason("");
+                  setCancelOrderId(null);
+                }}
+                className="w-full mt-2 border border-gray-300 rounded-md py-2 text-gray-500 hover:bg-gray-100 transition"
+                disabled={cancelButtonLoadingId === cancelOrderId}
+              >
+                Keep Order
+              </button>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* Add Address Modal */}
