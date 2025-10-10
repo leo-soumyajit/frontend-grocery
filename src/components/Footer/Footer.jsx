@@ -185,7 +185,7 @@ const Footer = () => {
       </div>
 
       <div className="mt-16 border-t border-gray-700 pt-8 text-center text-gray-500 text-xs select-none">
-        © 2025 Darbhanga Dairy. All rights reserved. Designed with{" "}
+        © 2025 Mallick Store Mart. All rights reserved. Designed with{" "}
         <span className="text-red-500">♥</span> for Fresh Living.
       </div>
     </footer>
